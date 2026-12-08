@@ -1,0 +1,69 @@
+# Localização no mapa salvo: map_server + AMCL (Nav2, ROS 2 Humble).
+# Usado pelo localizacao.launch.py através do localization_launch.py do
+# nav2_bringup (que já sobe o lifecycle_manager_localization).
+#
+# Publica /map e a TF map → odom. O odom → base_link vem do EKF.
+amcl:
+  ros__parameters:
+    use_sim_time: true
+
+    # Frames: o my_robot NÃO tem base_footprint (o padrão do Humble)
+    base_frame_id: "base_link"
+    odom_frame_id: "odom"
+    global_frame_id: "map"
+    scan_topic: scan
+    tf_broadcast: true
+    transform_tolerance: 0.5
+
+    # Modelo de movimento. alpha1..alpha4: ruído esperado da odometria
+    # (rot→rot, trans→rot, trans→trans, rot→trans). Começar em 0.2 e
+    # aumentar se o erro contra o /ground_truth crescer com o ruido_movimento.
+    robot_model_type: "nav2_amcl::DifferentialMotionModel"
+    alpha1: 0.2
+    alpha2: 0.2
+    alpha3: 0.2
+    alpha4: 0.2
+    alpha5: 0.2
+
+    # Modelo do laser (lidar 360°, 0,12 a 10 m)
+    laser_model_type: "likelihood_field"
+    laser_min_range: 0.12
+    laser_max_range: 10.0
+    laser_likelihood_max_dist: 2.0
+    max_beams: 60
+    sigma_hit: 0.2
+    z_hit: 0.5
+    z_short: 0.05
+    z_max: 0.05
+    z_rand: 0.5
+    lambda_short: 0.1
+    do_beamskip: false
+    beam_skip_distance: 0.5
+    beam_skip_error_threshold: 0.9
+    beam_skip_threshold: 0.3
+
+    # Filtro de partículas
+    min_particles: 500
+    max_particles: 2000
+    pf_err: 0.05
+    pf_z: 0.99
+    resample_interval: 1
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    update_min_d: 0.1
+    update_min_a: 0.15
+    save_pose_rate: 0.5
+
+    # Pose inicial: o robô nasce em HOME (0, 0) com yaw 0 (robo.launch.py)
+    set_initial_pose: true
+    initial_pose:
+      x: 0.0
+      y: 0.0
+      z: 0.0
+      yaw: 0.0
+
+map_server:
+  ros__parameters:
+    use_sim_time: true
+    # Preenchido pelo localization_launch.py com o argumento map
+    yaml_filename: ""

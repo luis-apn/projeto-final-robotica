@@ -1,0 +1,25 @@
+# Ruído no movimento (nó ruido_movimento). Desvios padrão gaussianos.
+#   *_rel: proporcional à velocidade (0.05 = 5% da velocidade)
+#   *_abs: valor fixo, aplicado só com o robô em movimento
+# O "habilitar" vem do argumento ruido_movimento do robo.launch.py.
+# Valores iniciais: ajustar depois de confirmar com o professor o que é
+# "ruído considerável" (docs/planejamento.md, seção 14).
+ruido_movimento:
+  ros__parameters:
+    habilitar: true
+    semente: -1              # -1: aleatória a cada execução; >= 0: repetível
+
+    # Atuação (/cmd_vel → /cmd_vel_ruidoso): o robô não executa exatamente
+    # o comando do Nav2.
+    std_v_rel: 0.05          # adimensional
+    std_w_rel: 0.05          # adimensional
+    std_w_abs: 0.02          # rad/s
+
+    # Odometria (/odom → /odom_ruidosa): erro nas velocidades medidas pelos
+    # encoders. É isso que entra no EKF.
+    std_vx_rel: 0.05         # adimensional
+    std_vx_abs: 0.005        # m/s
+    std_wz_rel: 0.05         # adimensional
+    std_wz_abs: 0.01         # rad/s
+    escala_v: 1.0            # erro sistemático de escala (ex.: 1.02 = raio da roda 2% maior)
+    vies_wz: 0.0             # rad/s, deriva sistemática no giro (ex.: 0.005)

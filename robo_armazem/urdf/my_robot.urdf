@@ -1,0 +1,466 @@
+<robot name="my_robot">
+
+  <!--
+    Projeto final: o mesmo robô da prática 05 (robô diferencial da prática 02
+    + IMU, GPS, câmera RGB e lidar 2D, todos com ruído gaussiano, + ground
+    truth p3d), com três mudanças para rodar com o Nav2 no armazém:
+
+      1. O lidar publica sensor_msgs/LaserScan em /scan com 360° (antes:
+         PointCloud2 em /lidar/points com 180°). Nav2, AMCL e slam_toolbox
+         precisam de LaserScan, e com 360° o robô vê os obstáculos móveis
+         que vêm por trás.
+      2. O diff_drive_controller escuta /cmd_vel_ruidoso (antes: /cmd_vel).
+         Quem publica nele é o nó ruido_movimento, que recebe o /cmd_vel do
+         Nav2/teleop e soma o ruído de atuação. Ver scripts/ruido_movimento.py.
+      3. O base_link fica no centro do eixo das rodas (antes: 0,10 m atrás
+         dele, no centro do chassi). O diff_drive_controller, o EKF, o AMCL
+         e o Nav2 assumem que o base_link é o centro de giro do robô; fora
+         dele, a odometria errava a cada curva (num giro de 180° no lugar o
+         robô andava 0,2 m e a odometria marcava 0). O chassi e os sensores
+         continuam no mesmo lugar físico: só mudou a origem dos frames.
+
+    Geometria em relação ao base_link (para o footprint do Nav2):
+      chassi  x de -0,30 a +0,10 m, y de -0,10 a +0,10 m
+      rodas   x de -0,10 a +0,10 m, y até ±0,155 m
+      caster  x até -0,30 m
+
+    Os valores @..._STD@ são substituídos pelo launch (robo.launch.py) pelo
+    desvio padrão base de cada ruído multiplicado pelo argumento noise_scale:
+        ros2 launch robo_armazem robo.launch.py noise_scale:=3.0
+  -->
+
+  <!-- CORES (usadas só pelo RViz; no Gazebo a cor vem das tags <gazebo>) -->
+  <material name="laranja"><color rgba="1.0 0.5 0.0 1.0"/></material>
+  <material name="verde"><color rgba="0.0 0.8 0.2 1.0"/></material>
+  <material name="azul"><color rgba="0.0 0.3 1.0 1.0"/></material>
+  <material name="preto"><color rgba="0.1 0.1 0.1 1.0"/></material>
+  <material name="cinza"><color rgba="0.6 0.6 0.6 1.0"/></material>
+
+  <!-- BASE LINK (raiz, sem inércia): no chão, no centro do eixo das rodas,
+       que é o centro de giro do robô diferencial. -->
+  <link name="base_link"/>
+
+  <!-- O chassi fica 0,10 m atrás do base_link: as rodas estão em x = +0,10 m
+       no frame do chassi, então o eixo delas cai em x = 0 no base_link. -->
+  <joint name="base_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="chassis"/>
+    <origin xyz="-0.1 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- CHASSIS -->
+  <!-- As tags <collision> ficam SEM o atributo name: com ele, a conversão
+       URDF→SDF descarta o atrito das tags <gazebo reference> (mu1/mu2) e o
+       caster fica com atrito 1, arrastando no chão (o robô patinava e quase
+       não girava no lugar). -->
+  <link name="chassis">
+    <inertial>
+      <origin xyz="0 0 0.1" rpy="0 0 0"/>
+      <mass value="5.0"/>
+      <inertia ixx="0.0216" ixy="0" ixz="0" iyy="0.0733" iyz="0" izz="0.0850"/>
+    </inertial>
+
+    <collision>
+      <origin xyz="0 0 0.1" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.4 0.2 0.1"/>
+      </geometry>
+    </collision>
+
+    <!-- Mesh do pioneer: aparece no Gazebo (o RViz não resolve model://) -->
+    <visual name="visual">
+      <origin xyz="0 0 0.15" rpy="0 0 0"/>
+      <geometry>
+        <mesh filename="model://pioneer2dx/meshes/chassis.dae" scale="0.9 0.5 0.5"/>
+      </geometry>
+    </visual>
+
+    <!-- CASTER -->
+    <collision>
+      <origin xyz="-0.15 0 0.05" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.05"/>
+      </geometry>
+    </collision>
+
+    <visual name="caster_visual">
+      <origin xyz="-0.15 0 0.05" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.05"/>
+      </geometry>
+      <material name="cinza"/>
+    </visual>
+  </link>
+
+  <!-- RODA ESQUERDA -->
+  <link name="left_wheel">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.5"/>
+      <inertia ixx="0.00068" ixy="0" ixz="0" iyy="0.00068" iyz="0" izz="0.0025"/>
+    </inertial>
+
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.1" length="0.05"/>
+      </geometry>
+    </collision>
+
+    <visual name="visual">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.1" length="0.05"/>
+      </geometry>
+      <material name="preto"/>
+    </visual>
+  </link>
+
+  <!-- RODA DIREITA -->
+  <link name="right_wheel">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.5"/>
+      <inertia ixx="0.00068" ixy="0" ixz="0" iyy="0.00068" iyz="0" izz="0.0025"/>
+    </inertial>
+
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.1" length="0.05"/>
+      </geometry>
+    </collision>
+
+    <visual name="visual">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.1" length="0.05"/>
+      </geometry>
+      <material name="preto"/>
+    </visual>
+  </link>
+
+  <!-- JUNTA DA RODA ESQUERDA -->
+  <joint name="left_wheel_hinge" type="continuous">
+    <parent link="chassis"/>
+    <child link="left_wheel"/>
+    <origin xyz="0.1 0.13 0.1" rpy="0 1.5707 1.5707"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+
+  <!-- JUNTA DA RODA DIREITA -->
+  <joint name="right_wheel_hinge" type="continuous">
+    <parent link="chassis"/>
+    <child link="right_wheel"/>
+    <origin xyz="0.1 -0.13 0.1" rpy="0 1.5707 1.5707"/>
+    <axis xyz="0 0 1"/>
+  </joint>
+
+  <!-- ===================================================================== -->
+  <!-- SENSORES                                                              -->
+  <!-- Cada sensor é um link com visual, preso ao base_link por uma junta    -->
+  <!-- fixa. O robot_state_publisher transforma cada junta em uma TF.        -->
+  <!-- Os links dos sensores não têm <collision> para os raios do lidar e da -->
+  <!-- câmera não baterem no próprio robô.                                   -->
+  <!-- ===================================================================== -->
+
+  <!-- Posições x dos sensores medidas a partir do base_link (eixo das rodas);
+       somando 0,10 m se obtém a posição no frame do chassi. -->
+
+  <!-- IMU: sobre o eixo das rodas (centro de giro), sem aceleração
+       centrípeta quando o robô gira no lugar -->
+  <link name="imu_link">
+    <inertial>
+      <mass value="0.01"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <geometry><box size="0.05 0.05 0.02"/></geometry>
+      <material name="laranja"/>
+    </visual>
+  </link>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 0.20" rpy="0 0 0"/>
+  </joint>
+
+  <!-- GPS: antena atrás e no alto -->
+  <link name="gps_link">
+    <inertial>
+      <mass value="0.01"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <geometry><cylinder radius="0.025" length="0.06"/></geometry>
+      <material name="verde"/>
+    </visual>
+  </link>
+  <joint name="gps_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="gps_link"/>
+    <origin xyz="-0.22 0 0.23" rpy="0 0 0"/>
+  </joint>
+
+  <!-- CÂMERA RGB FRONTAL: na frente do chassi (x = +0,19 no chassi) -->
+  <link name="camera_link">
+    <inertial>
+      <mass value="0.01"/>
+      <inertia ixx="1e-6" ixy="0" ixz="0" iyy="1e-6" iyz="0" izz="1e-6"/>
+    </inertial>
+    <visual>
+      <geometry><box size="0.03 0.08 0.04"/></geometry>
+      <material name="azul"/>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.09 0 0.20" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Frame óptico da câmera (convenção ROS: z pra frente, x pra direita,
+       y pra baixo). A imagem é publicada nesse frame. -->
+  <link name="camera_optical_link"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin xyz="0 0 0" rpy="-1.5708 0 -1.5708"/>
+  </joint>
+
+  <!-- LIDAR 2D: sobre o eixo das rodas (mesmo lugar físico de antes, x =
+       +0,10 no chassi) e acima da câmera, para ela não bloquear o feixe.
+       Sobre o centro de giro, o scan não se desloca quando o robô gira no
+       lugar, o que ajuda o slam_toolbox e o AMCL. -->
+  <link name="lidar_link">
+    <inertial>
+      <mass value="0.05"/>
+      <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+    </inertial>
+    <visual>
+      <geometry><cylinder radius="0.04" length="0.05"/></geometry>
+      <material name="preto"/>
+    </visual>
+  </link>
+  <joint name="lidar_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0.0 0 0.25" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================================================================== -->
+  <!-- PLUGINS DOS SENSORES (extensões Gazebo)                               -->
+  <!-- frame_name é explícito porque o Gazebo funde os links de junta fixa   -->
+  <!-- no link pai; sem ele, as mensagens sairiam no frame errado.           -->
+  <!-- ===================================================================== -->
+
+  <!-- IMU → /imu/data (sensor_msgs/Imu)
+       Ruído gaussiano na velocidade angular (com bias) e na aceleração
+       linear. A orientação é calculada pelo Gazebo a partir da pose real
+       (o Gazebo Classic não aplica ruído nela). -->
+  <gazebo reference="imu_link">
+    <material>Gazebo/Orange</material>
+    <sensor name="imu_sensor" type="imu">
+      <always_on>true</always_on>
+      <update_rate>100</update_rate>
+      <visualize>false</visualize>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>@GYRO_STD@</stddev><bias_mean>0.0</bias_mean><bias_stddev>@GYRO_BIAS_STD@</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>@GYRO_STD@</stddev><bias_mean>0.0</bias_mean><bias_stddev>@GYRO_BIAS_STD@</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>@GYRO_STD@</stddev><bias_mean>0.0</bias_mean><bias_stddev>@GYRO_BIAS_STD@</bias_stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0.0</mean><stddev>@ACCEL_STD@</stddev><bias_mean>0.0</bias_mean><bias_stddev>@ACCEL_BIAS_STD@</bias_stddev></noise></x>
+          <y><noise type="gaussian"><mean>0.0</mean><stddev>@ACCEL_STD@</stddev><bias_mean>0.0</bias_mean><bias_stddev>@ACCEL_BIAS_STD@</bias_stddev></noise></y>
+          <z><noise type="gaussian"><mean>0.0</mean><stddev>@ACCEL_STD@</stddev><bias_mean>0.0</bias_mean><bias_stddev>@ACCEL_BIAS_STD@</bias_stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+      <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+        <ros>
+          <namespace>/imu</namespace>
+          <remapping>~/out:=data</remapping>
+        </ros>
+        <initial_orientation_as_reference>false</initial_orientation_as_reference>
+        <frame_name>imu_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- GPS → /gps/fix (sensor_msgs/NavSatFix: latitude, longitude, altitude)
+       A origem geográfica vem do <spherical_coordinates> do mundo
+       (worlds/sensores.world). Ruído gaussiano em metros. -->
+  <gazebo reference="gps_link">
+    <material>Gazebo/Green</material>
+    <sensor name="gps_sensor" type="gps">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <gps>
+        <position_sensing>
+          <horizontal>
+            <noise type="gaussian"><mean>0.0</mean><stddev>@GPS_H_STD@</stddev></noise>
+          </horizontal>
+          <vertical>
+            <noise type="gaussian"><mean>0.0</mean><stddev>@GPS_V_STD@</stddev></noise>
+          </vertical>
+        </position_sensing>
+      </gps>
+      <plugin name="gps_plugin" filename="libgazebo_ros_gps_sensor.so">
+        <ros>
+          <namespace>/gps</namespace>
+          <remapping>~/out:=fix</remapping>
+        </ros>
+        <frame_name>gps_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- CÂMERA RGB → /camera/image_raw e /camera/camera_info
+       Ruído gaussiano somado à intensidade de cada pixel (escala 0..1). -->
+  <gazebo reference="camera_link">
+    <material>Gazebo/Blue</material>
+    <sensor name="camera_sensor" type="camera">
+      <always_on>true</always_on>
+      <update_rate>15</update_rate>
+      <visualize>false</visualize>
+      <camera name="camera">
+        <horizontal_fov>1.047</horizontal_fov>
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.05</near>
+          <far>50.0</far>
+        </clip>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>@CAMERA_STD@</stddev>
+        </noise>
+      </camera>
+      <plugin name="camera_plugin" filename="libgazebo_ros_camera.so">
+        <camera_name>camera</camera_name>
+        <frame_name>camera_optical_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- LIDAR 2D → /scan (sensor_msgs/LaserScan)
+       360° em volta, 360 feixes (1°), alcance 0,12 a 10 m, 10 Hz.
+       Ruído gaussiano em metros na distância de cada feixe.
+       A 0,25 m do chão o plano do scan corta os obstáculos móveis da prova
+       (0,9 a 1,0 m de altura) e as prateleiras. Os links dos sensores não
+       têm <collision>, então os feixes de trás não batem no próprio robô.
+       visualize=false: desenhar 360 raios no gzclient custa CPU. -->
+  <gazebo reference="lidar_link">
+    <material>Gazebo/Black</material>
+    <sensor name="lidar_sensor" type="ray">
+      <always_on>true</always_on>
+      <update_rate>10</update_rate>
+      <visualize>false</visualize>
+      <ray>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159</min_angle>
+            <max_angle>3.14159</max_angle>
+          </horizontal>
+        </scan>
+        <range>
+          <min>0.12</min>
+          <max>10.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>@LIDAR_STD@</stddev>
+        </noise>
+      </ray>
+      <plugin name="lidar_plugin" filename="libgazebo_ros_ray_sensor.so">
+        <ros>
+          <remapping>~/out:=scan</remapping>
+        </ros>
+        <output_type>sensor_msgs/LaserScan</output_type>
+        <frame_name>lidar_link</frame_name>
+      </plugin>
+    </sensor>
+  </gazebo>
+
+  <!-- GROUND TRUTH → /ground_truth (nav_msgs/Odometry, sem ruído)
+       Pose real do robô no mundo, usada só para AVALIAR o controle (RMSE e
+       comparação no PlotJuggler), nunca para controlar. -->
+  <gazebo>
+    <plugin name="ground_truth" filename="libgazebo_ros_p3d.so">
+      <ros>
+        <remapping>odom:=ground_truth</remapping>
+      </ros>
+      <body_name>base_link</body_name>
+      <frame_name>world</frame_name>
+      <update_rate>50</update_rate>
+      <gaussian_noise>0.0</gaussian_noise>
+    </plugin>
+  </gazebo>
+
+  <!-- ATRITO DO CASTER (extensão Gazebo) -->
+  <gazebo reference="chassis">
+    <mu1>0</mu1>
+    <mu2>0</mu2>
+  </gazebo>
+
+  <!-- ATRITO DAS RODAS -->
+  <gazebo reference="left_wheel">
+    <mu1>1.0</mu1>
+    <mu2>1.0</mu2>
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
+  <gazebo reference="right_wheel">
+    <mu1>1.0</mu1>
+    <mu2>1.0</mu2>
+    <material>Gazebo/DarkGrey</material>
+  </gazebo>
+
+  <!-- ROS2 CONTROL: declara as juntas das rodas como atuadores -->
+  <ros2_control name="GazeboSystem" type="system">
+    <hardware>
+      <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+    </hardware>
+    <joint name="left_wheel_hinge">
+      <command_interface name="velocity">
+        <param name="min">-10</param>
+        <param name="max">10</param>
+      </command_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="position"/>
+    </joint>
+    <joint name="right_wheel_hinge">
+      <command_interface name="velocity">
+        <param name="min">-10</param>
+        <param name="max">10</param>
+      </command_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="position"/>
+    </joint>
+  </ros2_control>
+
+  <!-- PLUGIN QUE CARREGA O ROS2_CONTROL DENTRO DO GAZEBO
+       O caminho do YAML abaixo é trocado pelo launch por uma cópia gerada na
+       hora (com enable_odom_tf ajustado conforme o argumento usar_ekf).
+       Comando: /cmd_vel_ruidoso (vem do nó ruido_movimento, não do Nav2). -->
+  <gazebo>
+    <plugin filename="libgazebo_ros2_control.so" name="gazebo_ros2_control">
+      <robot_param>robot_description</robot_param>
+      <robot_param_node>robot_state_publisher</robot_param_node>
+      <parameters>$(find robo_armazem)/config/diff_drive_controller.yaml</parameters>
+      <ros>
+        <remapping>/diff_drive_controller/cmd_vel_unstamped:=/cmd_vel_ruidoso</remapping>
+        <remapping>/diff_drive_controller/odom:=/odom</remapping>
+      </ros>
+    </plugin>
+  </gazebo>
+
+</robot>

@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!--
+  Árvore da missão do armazém (Frente 3). Abrir no Groot2 para editar/ver.
+  19 nós: cabe no limite de 20 nós do monitor ao vivo do Groot2 gratuito.
+
+  1. Espera a missão, inicia a prova, planeja e submete o plano inicial.
+  2. Laço até o avaliador publicar FINISHED. Em cada volta:
+     - ReactiveFallback reavalia EventoDinamicoPendente a CADA tick. Se o
+       evento chega no meio de uma navegação, o ramo ExecutarTarefa é
+       interrompido (IrParaEstacao cancela o Nav2) e o ramo Replanejar assume.
+     - Senão, executa a próxima tarefa do plano: ir até a estação e concluir.
+     - ForceFailure faz a volta "falhar" sempre, para o RetryUntilSuccessful
+       repetir; quem encerra o laço é MissaoConcluida (SUCCESS).
+-->
+<root BTCPP_format="4" main_tree_to_execute="Missao">
+  <BehaviorTree ID="Missao">
+    <Sequence name="Missao">
+      <AguardarMissao/>
+      <IniciarProva/>
+      <PlanejarTarefas plano="{plano}"/>
+      <SubmeterPlano plano="{plano}"/>
+      <RetryUntilSuccessful name="AteFinalizar" num_attempts="-1">
+        <Fallback>
+          <MissaoConcluida/>
+          <ForceFailure>
+            <ReactiveFallback name="ReagirOuExecutar">
+              <Sequence name="Replanejar">
+                <EventoDinamicoPendente/>
+                <PlanejarTarefas plano="{plano}"/>
+                <SubmeterPlano plano="{plano}"/>
+                <ConfirmarReplanejamento/>
+              </Sequence>
+              <Sequence name="ExecutarTarefa">
+                <ProximaTarefa plano="{plano}" tarefa="{tarefa}" estacao="{estacao}"/>
+                <IrParaEstacao estacao="{estacao}"/>
+                <ConcluirTarefa tarefa="{tarefa}"/>
+              </Sequence>
+            </ReactiveFallback>
+          </ForceFailure>
+        </Fallback>
+      </RetryUntilSuccessful>
+    </Sequence>
+  </BehaviorTree>
+</root>

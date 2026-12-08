@@ -1,0 +1,14 @@
+# Parâmetros do nó missao_bt (Frente 3).
+missao_bt:
+  ros__parameters:
+    use_sim_time: true
+    fonte_pose: "tf"           # "tf" (map->base_link, oficial) ou "gazebo" (só com o nav_stub)
+    frame_mapa: "map"
+    frame_base: "base_link"
+    robot_name: "my_robot"
+    usar_nav2: true            # false: só manda navigate ao avaliador (teste manual com teleop)
+    cancelar_nav2_na_chegada: false  # true: para o Nav2 no ARRIVED (mais rápido, risco perto da PACK_A)
+    timeout_resposta: 5.0      # s esperando resposta do avaliador
+    timeout_navegacao: 180.0   # s para chegar numa estação antes de tentar de novo
+    porta_groot: 1667
+    periodo_tick_ms: 100

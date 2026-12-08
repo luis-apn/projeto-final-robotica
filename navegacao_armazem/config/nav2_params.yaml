@@ -1,0 +1,413 @@
+# Parâmetros do Nav2 (ROS 2 Humble) para o my_robot no armazém da prova.
+# Base: /opt/ros/humble/share/nav2_bringup/params/nav2_params.yaml.
+# Usado pelo launch/navegacao.launch.py (navigation_launch.py do nav2_bringup).
+#
+# Este arquivo NÃO tem amcl nem map_server: a localização é da Frente 1
+# (robo_armazem/localizacao.launch.py) ou, no desenvolvimento, do slam_toolbox
+# (dev_slam.launch.py). Os dois publicam /map e a TF map → odom; daqui para
+# baixo nada muda.
+#
+# Fatos do robô e do mundo que guiam os valores (medidos no ambiente da prova):
+#   - base_link: no chão, no centro do eixo das rodas. Não existe base_footprint.
+#   - Corpo do robô: x de -0,30 a +0,10 m e y de -0,155 a +0,155 m em relação ao
+#     base_link. O footprint abaixo tem 2 cm de folga e NÃO é centrado: girando
+#     no lugar, a traseira varre um círculo de 0,36 m de raio.
+#   - /clock do Gazebo a 10 Hz: o EKF publica /odometry/filtered e a TF
+#     odom → base_link a ~10 Hz. Por isso controller_frequency 10 e
+#     transform_tolerance 0,5 s em todos os nós.
+#   - diff_drive_controller: até 1,0 m/s e 2,0 rad/s, aceleração 1,0 m/s² e
+#     2,0 rad/s², cmd_vel_timeout 0,5 s. O /cmd_vel passa pelo ruido_movimento.
+#   - LiDAR 2D em /scan (frame lidar_link, 0,25 m do chão), 360 leituras,
+#     10 Hz, alcance 0,12 a 10 m. Leituras sem retorno vêm como inf.
+#   - As estações RACK ficam DENTRO do vão das prateleiras, a ~0,4 m do painel
+#     da ponta (as prateleiras só têm painéis nas pontas e no meio abaixo de
+#     0,73 m): é preciso dar ré ou manobrar para sair.
+#   - Três obstáculos móveis (0,31 a 0,38 m/s) que não desviam do robô.
+#
+# Configurações testadas e resultados: NOTAS.md.
+
+bt_navigator:
+  ros__parameters:
+    use_sim_time: True
+    global_frame: map
+    robot_base_frame: base_link
+    # Odometria fundida pelo EKF (rodas com ruído + giroscópio). O /odom do
+    # diff_drive não tem o ruído de odometria; usar o EKF é o mais honesto.
+    odom_topic: /odometry/filtered
+    # O padrão (0,1 s) é igual ao período da TF (0,1 s com /clock a 10 Hz)
+    transform_tolerance: 0.5
+    bt_loop_duration: 10
+    default_server_timeout: 20
+    wait_for_service_timeout: 1000
+    # Árvore padrão do Nav2 (replanejamento a 1 Hz + recoveries spin, wait,
+    # backup e limpeza dos costmaps):
+    # nav2_bt_navigator/behavior_trees/navigate_to_pose_w_replanning_and_recovery.xml
+    plugin_lib_names:
+      - nav2_compute_path_to_pose_action_bt_node
+      - nav2_compute_path_through_poses_action_bt_node
+      - nav2_smooth_path_action_bt_node
+      - nav2_follow_path_action_bt_node
+      - nav2_spin_action_bt_node
+      - nav2_wait_action_bt_node
+      - nav2_assisted_teleop_action_bt_node
+      - nav2_back_up_action_bt_node
+      - nav2_drive_on_heading_bt_node
+      - nav2_clear_costmap_service_bt_node
+      - nav2_is_stuck_condition_bt_node
+      - nav2_goal_reached_condition_bt_node
+      - nav2_goal_updated_condition_bt_node
+      - nav2_globally_updated_goal_condition_bt_node
+      - nav2_is_path_valid_condition_bt_node
+      - nav2_initial_pose_received_condition_bt_node
+      - nav2_reinitialize_global_localization_service_bt_node
+      - nav2_rate_controller_bt_node
+      - nav2_distance_controller_bt_node
+      - nav2_speed_controller_bt_node
+      - nav2_truncate_path_action_bt_node
+      - nav2_truncate_path_local_action_bt_node
+      - nav2_goal_updater_node_bt_node
+      - nav2_recovery_node_bt_node
+      - nav2_pipeline_sequence_bt_node
+      - nav2_round_robin_node_bt_node
+      - nav2_transform_available_condition_bt_node
+      - nav2_time_expired_condition_bt_node
+      - nav2_path_expiring_timer_condition
+      - nav2_distance_traveled_condition_bt_node
+      - nav2_single_trigger_bt_node
+      - nav2_goal_updated_controller_bt_node
+      - nav2_is_battery_low_condition_bt_node
+      - nav2_navigate_through_poses_action_bt_node
+      - nav2_navigate_to_pose_action_bt_node
+      - nav2_remove_passed_goals_action_bt_node
+      - nav2_planner_selector_bt_node
+      - nav2_controller_selector_bt_node
+      - nav2_goal_checker_selector_bt_node
+      - nav2_controller_cancel_bt_node
+      - nav2_path_longer_on_approach_bt_node
+      - nav2_wait_cancel_bt_node
+      - nav2_spin_cancel_bt_node
+      - nav2_back_up_cancel_bt_node
+      - nav2_assisted_teleop_cancel_bt_node
+      - nav2_drive_on_heading_cancel_bt_node
+      - nav2_is_battery_charging_condition_bt_node
+
+bt_navigator_navigate_through_poses_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+bt_navigator_navigate_to_pose_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+controller_server:
+  ros__parameters:
+    use_sim_time: True
+    # Igual à taxa do /clock e da TF odom → base_link (10 Hz)
+    controller_frequency: 10.0
+    odom_topic: /odometry/filtered
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    failure_tolerance: 0.5
+    progress_checker_plugin: "progress_checker"
+    goal_checker_plugins: ["general_goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    # Se o robô não sair de um raio de 0,5 m em 10 s, o controller falha e a
+    # árvore do Nav2 entra nos recoveries (limpa costmaps, spin, wait, backup).
+    # Esperar um carrinho passar leva menos que isso.
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+
+    # A orientação final não conta na prova (o avaliador só mede a distância),
+    # então o yaw é ignorado: nada de girar no lugar no fim de cada trecho.
+    # xy 0,20 m: com o erro da localização somado, a pose real fica a menos de
+    # 0,4 m da estação (critério do testa_estacoes; o avaliador aceita 0,65 m).
+    general_goal_checker:
+      stateful: True
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.20
+      yaw_goal_tolerance: 3.14
+
+    # Controlador local MPPI (Model Predictive Path Integral). Trocado pelo DWB
+    # porque (ver NOTAS.md):
+    #   - confere o footprint inteiro (CostCritic com consider_footprint);
+    #   - pode dar ré (vx_min < 0): sai do vão das prateleiras, onde girar no
+    #     lugar bate a traseira no painel;
+    #   - simula 4 s à frente e reage antes aos obstáculos (e à previsão deles).
+    FollowPath:
+      plugin: "nav2_mppi_controller::MPPIController"
+      # model_dt = período do controller (1/10 Hz); 40 passos = 4 s à frente
+      time_steps: 40
+      model_dt: 0.1
+      batch_size: 2000
+      vx_std: 0.2
+      vy_std: 0.2
+      wz_std: 0.4
+      # Velocidades: o diff_drive aceita 1,0 m/s e 2,0 rad/s. Os mesmos
+      # limites vão no velocity_smoother (mais abaixo).
+      vx_max: 0.5
+      vx_min: -0.3
+      vy_max: 0.0
+      wz_max: 1.5
+      iteration_count: 1
+      prune_distance: 2.0
+      transform_tolerance: 0.5
+      temperature: 0.3
+      gamma: 0.015
+      motion_model: "DiffDrive"
+      visualize: false
+      reset_period: 1.0
+      regenerate_noises: false
+      TrajectoryVisualizer:
+        trajectory_step: 5
+        time_step: 3
+      # Sem GoalAngleCritic: o yaw final não importa.
+      critics: ["ConstraintCritic", "CostCritic", "GoalCritic", "PathAlignCritic",
+                "PathFollowCritic", "PathAngleCritic", "PreferForwardCritic"]
+      ConstraintCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 4.0
+      GoalCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 1.4
+      PreferForwardCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        threshold_to_consider: 0.5
+      # Custo do costmap ao longo de cada trajetória, com o footprint (não
+      # centrado) inteiro conferido perto dos obstáculos.
+      CostCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 3.81
+        critical_cost: 300.0
+        consider_footprint: true
+        collision_cost: 1000000.0
+        near_goal_distance: 0.5
+        trajectory_point_step: 2
+      PathAlignCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 14.0
+        max_path_occupancy_ratio: 0.05
+        trajectory_point_step: 4
+        threshold_to_consider: 0.5
+        offset_from_furthest: 20
+        use_path_orientations: false
+      PathFollowCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 5.0
+        offset_from_furthest: 5
+        threshold_to_consider: 1.4
+      PathAngleCritic:
+        enabled: true
+        cost_power: 1
+        cost_weight: 2.0
+        offset_from_furthest: 4
+        threshold_to_consider: 0.5
+        max_angle_to_furthest: 1.0
+        mode: 0
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 5.0
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_link
+      use_sim_time: True
+      transform_tolerance: 0.5
+      rolling_window: true
+      # O MPPI olha 4 s à frente (2 m a 0,5 m/s): a janela tem que cobrir isso
+      width: 5
+      height: 5
+      resolution: 0.05
+      # base_link no eixo das rodas: o robô vai de x -0,32 a +0,12 (com folga)
+      footprint: "[[0.12, 0.17], [0.12, -0.17], [-0.32, -0.17], [-0.32, 0.17]]"
+      footprint_padding: 0.0
+      # LiDAR 2D: obstacle_layer no lugar do voxel_layer. previsao_layer: onde
+      # os obstáculos móveis VÃO estar (previsao_obstaculos.py), como custo
+      # gradual. Vem primeiro: as outras camadas combinam pelo máximo.
+      plugins: ["previsao_layer", "obstacle_layer", "inflation_layer"]
+      # Lidos pela StaticLayer (são do costmap, não da camada): valores 0 a 99
+      # da grade viram custo proporcional (0 a 251), e não só livre/ocupado.
+      trinary_costmap: False
+      use_maximum: True
+      lethal_cost_threshold: 100
+      # Custo gradual da previsão: OccupancyGrid em volta do robô, frame odom.
+      # NÃO é letal de propósito. Com a faixa letal (ObstacleLayer), quando o
+      # carrinho vinha na direção do robô a faixa caía em cima dele, todas as
+      # trajetórias do MPPI davam colisão ("Optimizer fail to compute path"),
+      # os recoveries também falhavam ("Collision Ahead") e o robô ficava
+      # parado até ser atingido (NOTAS.md, problema 8).
+      previsao_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        enabled: True
+        map_topic: /obstaculos_moveis/custo
+        map_subscribe_transient_local: False
+        subscribe_to_updates: False
+        footprint_clearing_enabled: False
+        transform_tolerance: 0.5
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+          max_obstacle_height: 2.0
+          # clearing: o raio do laser apaga as células por onde passa, e o
+          # rastro dos obstáculos móveis some quando eles saem do lugar.
+          marking: True
+          clearing: True
+          # Leituras inf (raio sem retorno) também limpam até o raytrace
+          inf_is_valid: True
+          obstacle_max_range: 5.5
+          obstacle_min_range: 0.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
+      always_send_full_costmap: True
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 2.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_link
+      use_sim_time: True
+      transform_tolerance: 0.5
+      footprint: "[[0.12, 0.17], [0.12, -0.17], [-0.32, -0.17], [-0.32, 0.17]]"
+      footprint_padding: 0.0
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
+      # Valores intermediários da grade viram custo proporcional (a previsão
+      # vai de 0 a 99). Paredes do mapa (100) seguem letais e -1 desconhecido.
+      trinary_costmap: False
+      lethal_cost_threshold: 100
+      # Lê o /mapa_navegacao: o /map com a previsão dos obstáculos móveis
+      # somada como custo gradual (previsao_obstaculos.py). Com previsao:=false
+      # o navegacao.launch.py troca de volta para /map.
+      # Por que não uma ObstacleLayer letal com a previsão (configuração C):
+      # quando a faixa caía em cima do robô, o NavFn não achava caminho
+      # ("failed to create plan"), o Nav2 parava o robô e o carrinho batia
+      # nele (NOTAS.md, problema 8). Com custo, o NavFn evita a faixa quando o
+      # desvio compensa e nunca fica sem caminho por causa dela.
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_topic: /mapa_navegacao
+        map_subscribe_transient_local: True
+      obstacle_layer:
+        plugin: "nav2_costmap_2d::ObstacleLayer"
+        enabled: True
+        observation_sources: scan
+        scan:
+          topic: /scan
+          data_type: "LaserScan"
+          max_obstacle_height: 2.0
+          marking: True
+          clearing: True
+          inf_is_valid: True
+          obstacle_max_range: 5.5
+          obstacle_min_range: 0.0
+          raytrace_max_range: 6.0
+          raytrace_min_range: 0.0
+      # Inflação um pouco maior que no início (0,45): o planejador passa mais
+      # longe dos painéis das prateleiras.
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        inflation_radius: 0.55
+        cost_scaling_factor: 3.0
+      always_send_full_costmap: True
+
+planner_server:
+  ros__parameters:
+    use_sim_time: True
+    expected_planner_frequency: 10.0
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      # Gera caminho mesmo se o objetivo cair na inflação de uma prateleira
+      # (no modo aleatório as estações se deslocam até 0,25 m)
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true
+
+smoother_server:
+  ros__parameters:
+    use_sim_time: True
+    smoother_plugins: ["simple_smoother"]
+    simple_smoother:
+      plugin: "nav2_smoother::SimpleSmoother"
+      tolerance: 1.0e-10
+      max_its: 1000
+      do_refinement: True
+
+behavior_server:
+  ros__parameters:
+    use_sim_time: True
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    behavior_plugins: ["spin", "backup", "drive_on_heading", "assisted_teleop", "wait"]
+    spin:
+      plugin: "nav2_behaviors/Spin"
+    backup:
+      plugin: "nav2_behaviors/BackUp"
+    drive_on_heading:
+      plugin: "nav2_behaviors/DriveOnHeading"
+    wait:
+      plugin: "nav2_behaviors/Wait"
+    assisted_teleop:
+      plugin: "nav2_behaviors/AssistedTeleop"
+    global_frame: odom
+    robot_base_frame: base_link
+    # O padrão (0,1 s) falha com a TF a 10 Hz
+    transform_tolerance: 0.5
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 2.0
+
+waypoint_follower:
+  ros__parameters:
+    use_sim_time: True
+    loop_rate: 20
+    stop_on_failure: false
+    waypoint_task_executor_plugin: "wait_at_waypoint"
+    wait_at_waypoint:
+      plugin: "nav2_waypoint_follower::WaitAtWaypoint"
+      enabled: True
+      waypoint_pause_duration: 200
+
+# Suaviza o /cmd_vel do controller (cmd_vel_nav → cmd_vel). O padrão do Nav2
+# limita a 0,26 m/s: estes limites TÊM que acompanhar os do FollowPath.
+velocity_smoother:
+  ros__parameters:
+    use_sim_time: True
+    # Mesma taxa do /clock: com tempo simulado a 10 Hz, um timer de 20 Hz roda
+    # a 10 Hz de verdade e as rampas de aceleração saem pela metade.
+    smoothing_frequency: 10.0
+    scale_velocities: False
+    feedback: "OPEN_LOOP"
+    max_velocity: [0.5, 0.0, 1.5]
+    min_velocity: [-0.3, 0.0, -1.5]
+    max_accel: [1.0, 0.0, 2.0]
+    max_decel: [-1.0, 0.0, -2.0]
+    odom_topic: /odometry/filtered
+    odom_duration: 0.1
+    deadband_velocity: [0.0, 0.0, 0.0]
+    velocity_timeout: 1.0

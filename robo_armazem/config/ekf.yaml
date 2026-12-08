@@ -1,0 +1,49 @@
+# Filtro de Kalman estendido (robot_localization), herdado da prática 05.
+# Funde a odometria ruidosa das rodas com o giroscópio e publica:
+#   /odometry/filtered  e  TF odom → base_link
+# (o diff_drive_controller fica com enable_odom_tf: false, ver robo.launch.py)
+#
+# Diferenças para a prática 05:
+#   - sem GPS: o galpão é fechado; a correção global vem do AMCL com o mapa;
+#   - IMU só com a velocidade angular (vyaw): no Gazebo Classic a orientação
+#     da IMU não recebe ruído, então usá-la esconderia a incerteza do rumo;
+#   - odometria vem de /odom_ruidosa (nó ruido_movimento), não de /odom.
+#
+# Ordem de cada vetor de 15 booleanos:
+#   [x, y, z,  roll, pitch, yaw,  vx, vy, vz,  vroll, vpitch, vyaw,  ax, ay, az]
+ekf_filter_node:
+  ros__parameters:
+    use_sim_time: true
+    frequency: 30.0
+    sensor_timeout: 0.5
+    two_d_mode: true
+    print_diagnostics: true
+
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_link
+    world_frame: odom
+    publish_tf: true
+
+    # Odometria das rodas (com ruído): vx, vy (= 0, robô diferencial) e vyaw
+    odom0: /odom_ruidosa
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  true,  false,
+                   false, false, true,
+                   false, false, false]
+    odom0_differential: false
+    odom0_relative: false
+    odom0_queue_size: 10
+
+    # IMU: só o giroscópio (vyaw)
+    imu0: /imu/data
+    imu0_config: [false, false, false,
+                  false, false, false,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_differential: false
+    imu0_relative: false
+    imu0_queue_size: 20
+    imu0_remove_gravitational_acceleration: true
