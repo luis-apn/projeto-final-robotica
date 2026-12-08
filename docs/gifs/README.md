@@ -1,4 +1,4 @@
-# 🎬 GIFs do projeto
+# GIFs do projeto
 
 Coloque aqui os GIFs que aparecem no README principal. Os nomes abaixo já estão referenciados lá. Se salvar com esses nomes, eles aparecem sozinhos.
 

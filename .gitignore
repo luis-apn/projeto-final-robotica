@@ -4,3 +4,6 @@ __pycache__/
 build/
 install/
 log/
+
+# Anotações locais (não vão para o GitHub)
+local/
