@@ -57,9 +57,19 @@ O trabalho foi dividido em três frentes, cada uma num pacote ROS 2 (Humble):
 | [`missao_armazem`](missao_armazem/README.md) | *O Gerente* | Árvore de comportamentos que planeja, executa e replaneja a missão |
 | [`warehouse_task_challenge`](warehouse_task_challenge/README.md) | *O Juiz* | Arena, avaliador e obstáculos dinâmicos da prova |
 
+### A equipe
+
+| Integrante | Frente | Pacote |
+|---|---|---|
+| **Luis Alves** | Frente 1: robô, ruído, mapa e localização | `robo_armazem` |
+| **Leomax da Costa** | Frente 2: navegação com Nav2 | `navegacao_armazem` |
+| **Marcos Vinicius** | Frente 3: missão com árvore de comportamentos | `missao_armazem` |
+
 ---
 
 ## Frente 1: o corpo e o "onde é que eu tô?"
+
+*Responsável: **Luis Alves***
 
 Um robô perfeito numa simulação perfeita não tem graça. Então colocamos **ruído em tudo**: no LiDAR, na odometria e até nos comandos de velocidade (`/cmd_vel → ruido_movimento → /cmd_vel_ruidoso`). Para não se perder:
 
@@ -71,6 +81,8 @@ Um robô perfeito numa simulação perfeita não tem graça. Então colocamos **
 ---
 
 ## Frente 2: navegar sem virar notícia
+
+*Responsável: **Leomax da Costa***
 
 O armazém tem carrinhos andando em faixas fixas a ~0,35 m/s, e eles **não desviam**. A PACK_A fica a 4 cm da faixa do carrinho 1, que passa por cima dela 60% do tempo. Divertido, né? :/
 
@@ -100,6 +112,8 @@ Os detalhes de cada problema (e são muitos) estão nas [notas da Frente 2](nave
 
 ## Frente 3: o gerente com árvore de comportamentos
 
+*Responsável: **Marcos Vinicius***
+
 Feita com **BehaviorTree.CPP v4**. São 19 nós, um a menos que o limite do Groot2 gratuito. Coincidência? Não.
 
 ```
@@ -118,6 +132,10 @@ Sequence Missao
 ```
 
 O pulo do gato é o **`ReactiveFallback`**: se a interdição chega com o robô no meio do caminho, a navegação é interrompida na hora (`onHalted()` cancela o Nav2) e o ramo de replanejamento assume.
+
+<p align="center">
+  <img src="docs/arvore-comportamentos.png" alt="Árvore de comportamentos da missão" width="900">
+</p>
 
 ### Placar nos testes sem Gazebo
 
